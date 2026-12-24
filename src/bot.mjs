@@ -221,14 +221,15 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
   };
 
   const bandOrder = (cells) => {
+    const bandHeight = round.tick < round.spreadUntil ? 44 : 28;
     const cellsByBand = new Map();
     for (const cell of cells) {
-      const bandKey = Math.floor(cell.y / 28);
+      const bandKey = Math.floor(cell.y / bandHeight);
       if (!cellsByBand.has(bandKey)) cellsByBand.set(bandKey, []);
       cellsByBand.get(bandKey).push(cell);
     }
     const bandKeys = [...cellsByBand.keys()].sort((a, b) =>
-      Math.abs(a * 28 + 14 - round.truck.y) - Math.abs(b * 28 + 14 - round.truck.y));
+      Math.abs(a * bandHeight + bandHeight / 2 - round.truck.y) - Math.abs(b * bandHeight + bandHeight / 2 - round.truck.y));
     const firstBand = cellsByBand.get(bandKeys[0]).sort((a, b) => a.x - b.x);
     const firstAscending = round.truck.x <= (firstBand[0].x + firstBand[firstBand.length - 1].x) / 2;
     const ordered = [];
@@ -359,51 +360,58 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
       else { target = { x: 897, y: 321 }; desiredSpeed = 100; }
     }
     if (phase === 'done') {
-      if (cleanupTarget) {
-        const cleared = cleanupTarget.drift !== null
-          ? round.clearedDrifts.has(cleanupTarget.drift)
-          : round.snow[cleanupTarget.index] === 1;
-        if (cleared) {
-          if (cleanupTarget.drift === null && cleanupQueue[0] === cleanupTarget.index) cleanupQueue.shift();
-          cleanupTarget = null;
-        }
-      }
-      if (!cleanupTarget) {
-        const activeDrifts = E.drifts
-          .map((drift, index) => ({ ...drift, index }))
-          .filter(drift => round.tick >= drift.appearsAt && !round.clearedDrifts.has(drift.index) && !cleanupIgnored.has(`drift-${drift.index}`));
-        if (activeDrifts.length) {
-          activeDrifts.sort((a, b) => distance(a, truck) - distance(b, truck));
-          cleanupTarget = { x: activeDrifts[0].x, y: activeDrifts[0].y, index: null, drift: activeDrifts[0].index };
-        } else {
-          while (cleanupQueue.length && (round.snow[cleanupQueue[0]] || cleanupIgnored.has(`cell-${cleanupQueue[0]}`))) cleanupQueue.shift();
-          if (!cleanupQueue.length) refillCleanupQueue();
-          if (cleanupQueue.length) {
-            const cell = E.snowCells[cleanupQueue[0]];
-            cleanupTarget = { x: cell.x, y: cell.y, index: cleanupQueue[0], drift: null };
-          }
-        }
-      }
-      if (cleanupTarget) {
-        target = { x: cleanupTarget.x, y: cleanupTarget.y };
-        desiredSpeed = 60;
-        const key = cleanupTarget.drift !== null ? `drift-${cleanupTarget.drift}` : `cell-${cleanupTarget.index}`;
-        if (key === cleanupStuckKey) {
-          if (cleanupStuckPos && distance(truck, cleanupStuckPos) < 12) cleanupStuckTicks++;
-          else { cleanupStuckTicks = 0; cleanupStuckPos = { ...truck }; }
-          if (cleanupStuckTicks > 90) {
-            cleanupIgnored.add(key);
+      const schmidt = E.spreaders.schmidt;
+      if (!round.collected.has('schmidt') && round.endTick - round.tick > 600) {
+        cleanupTarget = null;
+        target = { x: schmidt.x, y: schmidt.y };
+        desiredSpeed = 90;
+      } else {
+        if (cleanupTarget) {
+          const cleared = cleanupTarget.drift !== null
+            ? round.clearedDrifts.has(cleanupTarget.drift)
+            : round.snow[cleanupTarget.index] === 1;
+          if (cleared) {
             if (cleanupTarget.drift === null && cleanupQueue[0] === cleanupTarget.index) cleanupQueue.shift();
             cleanupTarget = null;
-            cleanupStuckKey = null;
+          }
+        }
+        if (!cleanupTarget) {
+          const activeDrifts = E.drifts
+            .map((drift, index) => ({ ...drift, index }))
+            .filter(drift => round.tick >= drift.appearsAt && !round.clearedDrifts.has(drift.index) && !cleanupIgnored.has(`drift-${drift.index}`));
+          if (activeDrifts.length) {
+            activeDrifts.sort((a, b) => distance(a, truck) - distance(b, truck));
+            cleanupTarget = { x: activeDrifts[0].x, y: activeDrifts[0].y, index: null, drift: activeDrifts[0].index };
+          } else {
+            while (cleanupQueue.length && (round.snow[cleanupQueue[0]] || cleanupIgnored.has(`cell-${cleanupQueue[0]}`))) cleanupQueue.shift();
+            if (!cleanupQueue.length) refillCleanupQueue();
+            if (cleanupQueue.length) {
+              const cell = E.snowCells[cleanupQueue[0]];
+              cleanupTarget = { x: cell.x, y: cell.y, index: cleanupQueue[0], drift: null };
+            }
+          }
+        }
+        if (cleanupTarget) {
+          target = { x: cleanupTarget.x, y: cleanupTarget.y };
+          desiredSpeed = 60;
+          const key = cleanupTarget.drift !== null ? `drift-${cleanupTarget.drift}` : `cell-${cleanupTarget.index}`;
+          if (key === cleanupStuckKey) {
+            if (cleanupStuckPos && distance(truck, cleanupStuckPos) < 12) cleanupStuckTicks++;
+            else { cleanupStuckTicks = 0; cleanupStuckPos = { ...truck }; }
+            if (cleanupStuckTicks > 90) {
+              cleanupIgnored.add(key);
+              if (cleanupTarget.drift === null && cleanupQueue[0] === cleanupTarget.index) cleanupQueue.shift();
+              cleanupTarget = null;
+              cleanupStuckKey = null;
+              cleanupStuckTicks = 0;
+            }
+          } else {
+            cleanupStuckKey = key;
+            cleanupStuckPos = { ...truck };
             cleanupStuckTicks = 0;
           }
-        } else {
-          cleanupStuckKey = key;
-          cleanupStuckPos = { ...truck };
-          cleanupStuckTicks = 0;
-        }
-      } else idle = true;
+        } else idle = true;
+      }
     }
 
     let throttle = 0;
