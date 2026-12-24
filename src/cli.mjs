@@ -6,6 +6,6 @@ const result = driveFull(vehicle, attachment, roundId);
 
 if (showControls) console.log(JSON.stringify(result, null, 2));
 else {
-  const { controls, ...summary } = result;
+  const { controls, trace, ...summary } = result;
   console.log(JSON.stringify(summary, null, 2));
 }
