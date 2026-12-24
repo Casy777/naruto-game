@@ -18,8 +18,31 @@ Das Setup lädt `challenge.js` und `festival.js` aus der öffentlichen Testversi
 npm run bot -- u430 tarron 12345670
 ```
 
-Parameter: Fahrzeug, Anbaugerät und Runde-ID. Empfohlene Kombination für die Hauptroute: `u430 tarron`.
+Parameter: Fahrzeug, Anbaugerät und Runde-ID. Empfohlene Kombination: `u430 tarron`.
 
-## Umfang
+Mit `--controls` wird zusätzlich die vollständige Folge der berechneten Fahrausschläge ausgegeben:
 
-Der initiale Bot fahren die gelbe Busroute vollständig ab und wartet auf die Busankunft.
+```bash
+npm run bot -- u430 tarron 12345670 --controls
+```
+
+## Missionsumfang
+
+Der Bot arbeitet die Missionen in dieser Reihenfolge ab:
+
+1. Gelbe Busroute vollständig räumen und Busankunft erreichen
+2. HENNE-Plakette einsammeln
+3. Ersatzteil bei HENNE Parts abholen
+4. Schlitten reparieren und Paket zum Bauhof liefern
+5. Schulweg und Feuerwehrzufahrt räumen
+6. Alle drei Sterne einsammeln und zum Weihnachtsbaum fahren
+
+Für die Fahrt zwischen den Zielen verwendet der Bot eine A*-Wegplanung mit Kollisionsvermeidung, Sichtlinienprüfung und Recovery bei Blockaden.
+
+## Tests
+
+```bash
+npm test
+```
+
+Die Tests prüfen den vollständigen Missionsabschluss für verschiedene Runde-IDs und damit verschiedene Sternpositionen.
