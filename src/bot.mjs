@@ -200,13 +200,65 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
   let stuckTicks = 0;
   let reverseTicks = 0;
   let cleanupTarget = null;
-  let cleanupRecompute = 0;
+  let cleanupQueue = [];
   const cleanupIgnored = new Set();
   let cleanupStuckKey = null;
   let cleanupStuckPos = null;
   let cleanupStuckTicks = 0;
   const trace = [];
   const controls = [];
+
+  const cleanupCells = () => {
+    const cells = [];
+    for (let index = 0; index < E.snowCells.length; index++) {
+      if (round.snow[index] || cleanupIgnored.has(`cell-${index}`)) continue;
+      const cell = E.snowCells[index];
+      if (blocked(round, cell.x, cell.y)) continue;
+      cells.push({ x: cell.x, y: cell.y, index });
+    }
+    return cells;
+  };
+
+  const bandOrder = (cells) => {
+    const cellsByBand = new Map();
+    for (const cell of cells) {
+      const bandKey = Math.floor(cell.y / 28);
+      if (!cellsByBand.has(bandKey)) cellsByBand.set(bandKey, []);
+      cellsByBand.get(bandKey).push(cell);
+    }
+    const bandKeys = [...cellsByBand.keys()].sort((a, b) =>
+      Math.abs(a * 28 + 14 - round.truck.y) - Math.abs(b * 28 + 14 - round.truck.y));
+    const firstBand = cellsByBand.get(bandKeys[0]).sort((a, b) => a.x - b.x);
+    const firstAscending = round.truck.x <= (firstBand[0].x + firstBand[firstBand.length - 1].x) / 2;
+    const ordered = [];
+    bandKeys.forEach((bandKey, bandIndex) => {
+      const band = cellsByBand.get(bandKey).sort((a, b) => a.x - b.x);
+      const ascending = bandIndex === 0 ? firstAscending : (bandIndex % 2 === 1) !== firstAscending;
+      if (!ascending) band.reverse();
+      ordered.push(...band.map(cell => cell.index));
+    });
+    return ordered;
+  };
+
+  const refillCleanupQueue = () => {
+    const cellsByRegion = new Map();
+    for (const cell of cleanupCells()) {
+      const regionKey = `${Math.floor(cell.x / 240)},${Math.floor(cell.y / 192)}`;
+      if (!cellsByRegion.has(regionKey)) cellsByRegion.set(regionKey, []);
+      cellsByRegion.get(regionKey).push(cell);
+    }
+    cleanupQueue = [];
+    let regionCells = null;
+    let regionDistance = Infinity;
+    for (const cells of cellsByRegion.values()) {
+      const currentDistance = Math.min(...cells.map(cell => distance(cell, round.truck)));
+      if (currentDistance < regionDistance) {
+        regionDistance = currentDistance;
+        regionCells = cells;
+      }
+    }
+    if (regionCells) cleanupQueue = bandOrder(regionCells);
+  };
 
   const setTravelTarget = (target) => {
     if (!travelTarget || distance(travelTarget, target) > 1) {
@@ -305,10 +357,12 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
         const cleared = cleanupTarget.drift !== null
           ? round.clearedDrifts.has(cleanupTarget.drift)
           : round.snow[cleanupTarget.index] === 1;
-        if (cleared) cleanupTarget = null;
+        if (cleared) {
+          if (cleanupTarget.drift === null && cleanupQueue[0] === cleanupTarget.index) cleanupQueue.shift();
+          cleanupTarget = null;
+        }
       }
-      if (!cleanupTarget && round.tick >= cleanupRecompute) {
-        cleanupRecompute = round.tick + 30;
+      if (!cleanupTarget) {
         const activeDrifts = E.drifts
           .map((drift, index) => ({ ...drift, index }))
           .filter(drift => round.tick >= drift.appearsAt && !round.clearedDrifts.has(drift.index) && !cleanupIgnored.has(`drift-${drift.index}`));
@@ -316,19 +370,12 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
           activeDrifts.sort((a, b) => distance(a, truck) - distance(b, truck));
           cleanupTarget = { x: activeDrifts[0].x, y: activeDrifts[0].y, index: null, drift: activeDrifts[0].index };
         } else {
-          let best = null;
-          let bestDistance = Infinity;
-          for (let index = 0; index < E.snowCells.length; index++) {
-            if (round.snow[index] || cleanupIgnored.has(`cell-${index}`)) continue;
-            const cell = E.snowCells[index];
-            if (blocked(round, cell.x, cell.y)) continue;
-            const currentDistance = distance(cell, truck);
-            if (currentDistance < bestDistance) {
-              best = { x: cell.x, y: cell.y, index, drift: null };
-              bestDistance = currentDistance;
-            }
+          while (cleanupQueue.length && (round.snow[cleanupQueue[0]] || cleanupIgnored.has(`cell-${cleanupQueue[0]}`))) cleanupQueue.shift();
+          if (!cleanupQueue.length) refillCleanupQueue();
+          if (cleanupQueue.length) {
+            const cell = E.snowCells[cleanupQueue[0]];
+            cleanupTarget = { x: cell.x, y: cell.y, index: cleanupQueue[0], drift: null };
           }
-          cleanupTarget = best;
         }
       }
       if (cleanupTarget) {
@@ -340,6 +387,7 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
           else { cleanupStuckTicks = 0; cleanupStuckPos = { ...truck }; }
           if (cleanupStuckTicks > 90) {
             cleanupIgnored.add(key);
+            if (cleanupTarget.drift === null && cleanupQueue[0] === cleanupTarget.index) cleanupQueue.shift();
             cleanupTarget = null;
             cleanupStuckKey = null;
             cleanupStuckTicks = 0;
@@ -366,8 +414,8 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
       const headingError = normalizeAngle(desiredHeading - truck.heading);
       const maxSpeed = E.onRoad(truck.x, truck.y) ? stats.speed : vehicle.offRoad;
       desiredSpeed = Math.min(desiredSpeed, maxSpeed);
-      if (Math.abs(headingError) > 0.65) desiredSpeed = Math.min(desiredSpeed, 38);
-      else if (Math.abs(headingError) > 0.3) desiredSpeed = Math.min(desiredSpeed, 70);
+      if (Math.abs(headingError) > 0.65) desiredSpeed = Math.min(desiredSpeed, 36);
+      else if (Math.abs(headingError) > 0.3) desiredSpeed = Math.min(desiredSpeed, 60);
       steering = clamp(headingError * 170, -100, 100);
       throttle = clamp((desiredSpeed / maxSpeed) * 100 + (desiredSpeed - Math.abs(truck.speed)) * 2.2, -100, 100);
     }
@@ -405,7 +453,8 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
     wear: round.wear,
     truck: { x: Math.round(round.truck.x), y: Math.round(round.truck.y) },
     remainingRoute: remainingCells(round, cell => cell.route).length,
-    remainingSnow: round.snow.reduce((sum, value) => sum + value, 0),
+    clearedSnow: round.snow.reduce((sum, value) => sum + value, 0),
+    remainingSnow: E.snowCells.length - round.snow.reduce((sum, value) => sum + value, 0),
     clearedDrifts: round.clearedDrifts.size,
     trace,
     controls,

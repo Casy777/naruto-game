@@ -39,7 +39,9 @@ Der Bot arbeitet die Missionen in dieser Reihenfolge ab:
 
 Für die Fahrt zwischen den Zielen verwendet der Bot eine A*-Wegplanung mit Kollisionsvermeidung, Sichtlinienprüfung und Recovery bei Blockaden.
 
-Sobald alle Missionen abgeschlossen sind, nutzt der Bot die verbleibende Rundenzeit (durch die Plakette 100 statt 90 Sekunden) zum zusätzlichen Schneeräumen: Zuerst noch aktive Wehen (je 60 Punkte plus große Freifläche), danach die nächsten verschneiten Zellen. Nicht erreichbare Ziele werden nach wiederholtem Stehenbleiben übersprungen. Der Ergebnisbericht enthält dazu `remainingSnow` und `clearedDrifts`.
+Sobald alle Missionen abgeschlossen sind, nutzt der Bot die verbleibende Rundenzeit (durch die Plakette 100 statt 90 Sekunden) zum zusätzlichen Schneeräumen: Zuerst noch aktive Wehen (je 60 Punkte plus große Freifläche), danach gebietsweise Streifenräumung. Das Kartengebiet wird in Regionen und 28 px breite Fahrstreifen unterteilt; innerhalb einer Region wird streifenweise im Wechsel mit 180-Grad-Wenden gefahren, sodass auch Seitengassen und anliegende Flächen gleich komplett geräumt werden, statt Zellen einzeln anzusteuern. Nicht erreichbare Ziele werden nach wiederholtem Stehenbleiben übersprungen. In engen Kurven reduziert der Bot das Tempo (ab 0,3 rad auf 60, ab 0,65 rad auf 36), was enge Wenderadien ermöglicht. Der Ergebnisbericht enthält dazu `clearedSnow` (geräumte Zellen), `remainingSnow` und `clearedDrifts`.
+
+Hints: Abseits der markierten Route gibt es pro Zell 1 Punkt, Route-Zellen 2 Punkte; Wehen bringen 60 Punkte plus eine große Freifläche. Detours während der Missionen, um Seitengassen mitzunehmen, wurden getestet, kosten aber mehr Zeit als sie an Punkten bringen und werden daher nicht gefahren.
 
 Verifizierte Testlauf-Ergebnisse mit `u430 tarron`: Alle Missionen einschließlich Busankunft, beiden Contract-Routen, Rettung, Paket, 3 Sternen und Weihnachtsbaum werden abgeschlossen; die Punktzahl liegt je nach Runde bei etwa 6.700–7.100. Eine Punktzahl von 8.500 ist mit diesem Ansatz nicht erreichbar, da dafür nahezu die gesamte Schneefläche geräumt werden müsste.
 
