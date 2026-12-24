@@ -199,6 +199,12 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
   let travelTarget = null;
   let stuckTicks = 0;
   let reverseTicks = 0;
+  let cleanupTarget = null;
+  let cleanupRecompute = 0;
+  const cleanupIgnored = new Set();
+  let cleanupStuckKey = null;
+  let cleanupStuckPos = null;
+  let cleanupStuckTicks = 0;
   const trace = [];
   const controls = [];
 
@@ -209,7 +215,7 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
     }
   };
 
-  while (round.tick < round.endTick && phase !== 'done') {
+  while (round.tick < round.endTick) {
     const truck = round.truck;
     let target = null;
     let desiredSpeed = 100;
@@ -294,12 +300,62 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
       if (round.festival.showAt !== null) phase = 'done';
       else { target = { x: 897, y: 321 }; desiredSpeed = 100; }
     }
-    if (phase === 'done') idle = true;
+    if (phase === 'done') {
+      if (cleanupTarget) {
+        const cleared = cleanupTarget.drift !== null
+          ? round.clearedDrifts.has(cleanupTarget.drift)
+          : round.snow[cleanupTarget.index] === 1;
+        if (cleared) cleanupTarget = null;
+      }
+      if (!cleanupTarget && round.tick >= cleanupRecompute) {
+        cleanupRecompute = round.tick + 30;
+        const activeDrifts = E.drifts
+          .map((drift, index) => ({ ...drift, index }))
+          .filter(drift => round.tick >= drift.appearsAt && !round.clearedDrifts.has(drift.index) && !cleanupIgnored.has(`drift-${drift.index}`));
+        if (activeDrifts.length) {
+          activeDrifts.sort((a, b) => distance(a, truck) - distance(b, truck));
+          cleanupTarget = { x: activeDrifts[0].x, y: activeDrifts[0].y, index: null, drift: activeDrifts[0].index };
+        } else {
+          let best = null;
+          let bestDistance = Infinity;
+          for (let index = 0; index < E.snowCells.length; index++) {
+            if (round.snow[index] || cleanupIgnored.has(`cell-${index}`)) continue;
+            const cell = E.snowCells[index];
+            if (blocked(round, cell.x, cell.y)) continue;
+            const currentDistance = distance(cell, truck);
+            if (currentDistance < bestDistance) {
+              best = { x: cell.x, y: cell.y, index, drift: null };
+              bestDistance = currentDistance;
+            }
+          }
+          cleanupTarget = best;
+        }
+      }
+      if (cleanupTarget) {
+        target = { x: cleanupTarget.x, y: cleanupTarget.y };
+        desiredSpeed = 60;
+        const key = cleanupTarget.drift !== null ? `drift-${cleanupTarget.drift}` : `cell-${cleanupTarget.index}`;
+        if (key === cleanupStuckKey) {
+          if (cleanupStuckPos && distance(truck, cleanupStuckPos) < 12) cleanupStuckTicks++;
+          else { cleanupStuckTicks = 0; cleanupStuckPos = { ...truck }; }
+          if (cleanupStuckTicks > 90) {
+            cleanupIgnored.add(key);
+            cleanupTarget = null;
+            cleanupStuckKey = null;
+            cleanupStuckTicks = 0;
+          }
+        } else {
+          cleanupStuckKey = key;
+          cleanupStuckPos = { ...truck };
+          cleanupStuckTicks = 0;
+        }
+      } else idle = true;
+    }
 
     let throttle = 0;
     let steering = 0;
     if (!idle && target) {
-      if (!['main', 'badge', 'parts', 'rescue', 'parcel', 'contracts', 'stars', 'tree'].includes(phase)) target = null;
+      if (!['main', 'badge', 'parts', 'rescue', 'parcel', 'contracts', 'stars', 'tree', 'done'].includes(phase)) target = null;
       if (target && phase !== 'main') {
         setTravelTarget(target);
         if (travelPath.length && !lineVisible(round, truck, travelPath[0])) travelPath = findPath(round, truck, travelTarget);
@@ -349,6 +405,8 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
     wear: round.wear,
     truck: { x: Math.round(round.truck.x), y: Math.round(round.truck.y) },
     remainingRoute: remainingCells(round, cell => cell.route).length,
+    remainingSnow: round.snow.reduce((sum, value) => sum + value, 0),
+    clearedDrifts: round.clearedDrifts.size,
     trace,
     controls,
   };

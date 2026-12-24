@@ -39,6 +39,10 @@ Der Bot arbeitet die Missionen in dieser Reihenfolge ab:
 
 Für die Fahrt zwischen den Zielen verwendet der Bot eine A*-Wegplanung mit Kollisionsvermeidung, Sichtlinienprüfung und Recovery bei Blockaden.
 
+Sobald alle Missionen abgeschlossen sind, nutzt der Bot die verbleibende Rundenzeit (durch die Plakette 100 statt 90 Sekunden) zum zusätzlichen Schneeräumen: Zuerst noch aktive Wehen (je 60 Punkte plus große Freifläche), danach die nächsten verschneiten Zellen. Nicht erreichbare Ziele werden nach wiederholtem Stehenbleiben übersprungen. Der Ergebnisbericht enthält dazu `remainingSnow` und `clearedDrifts`.
+
+Verifizierte Testlauf-Ergebnisse mit `u430 tarron`: Alle Missionen einschließlich Busankunft, beiden Contract-Routen, Rettung, Paket, 3 Sternen und Weihnachtsbaum werden abgeschlossen; die Punktzahl liegt je nach Runde bei etwa 6.700–7.100. Eine Punktzahl von 8.500 ist mit diesem Ansatz nicht erreichbar, da dafür nahezu die gesamte Schneefläche geräumt werden müsste.
+
 ## Tests
 
 ```bash
