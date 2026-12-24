@@ -195,6 +195,7 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
   let contractIndex = 0;
   let contractPoint = 0;
   let parcelExit = 0;
+  let departStart = 0;
   let travelPath = [];
   let travelTarget = null;
   let stuckTicks = 0;
@@ -312,7 +313,7 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
       else { target = { x: E.rescue.x + 26, y: E.rescue.y }; desiredSpeed = 70; }
     }
     if (phase === 'parcel') {
-      if (round.parcel.state === 'delivered') { phase = 'contracts'; parcelExit = 0; }
+      if (round.parcel.state === 'delivered') { phase = 'depart'; parcelExit = 0; departStart = round.tick; }
       else if (round.parcel.state === 'dropped') {
         if (distance(truck, round.parcel) > 18) { target = round.parcel; desiredSpeed = 30; }
         else idle = true;
@@ -325,6 +326,11 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
         desiredSpeed = 90;
         if (distance(truck, target) < 24) parcelExit = 0;
       } else { target = E.stops.find(stop => stop.id === 'bauhof'); desiredSpeed = 120; }
+    }
+    if (phase === 'depart') {
+      target = { x: 170, y: 283 };
+      desiredSpeed = 45;
+      if (Math.abs(normalizeAngle(truck.heading)) < 0.6 || round.tick - departStart > 240) phase = 'contracts';
     }
     if (phase === 'contracts') {
       while (contractIndex < E.contracts.length && round.completedContracts.has(contractIndex)) contractIndex++;
@@ -403,8 +409,8 @@ export function driveFull(vehicleId = 'u535', attachmentId = 'tarron', roundId =
     let throttle = 0;
     let steering = 0;
     if (!idle && target) {
-      if (!['main', 'badge', 'parts', 'rescue', 'parcel', 'contracts', 'stars', 'tree', 'done'].includes(phase)) target = null;
-      if (target && phase !== 'main') {
+      if (!['main', 'badge', 'parts', 'rescue', 'parcel', 'depart', 'contracts', 'stars', 'tree', 'done'].includes(phase)) target = null;
+      if (target && phase !== 'main' && phase !== 'depart') {
         setTravelTarget(target);
         if (travelPath.length && !lineVisible(round, truck, travelPath[0])) travelPath = findPath(round, truck, travelTarget);
         while (travelPath.length > 1 && distance(truck, travelPath[0]) < 14) travelPath.shift();

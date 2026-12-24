@@ -33,7 +33,7 @@ Der Bot arbeitet die Missionen in dieser Reihenfolge ab:
 1. Gelbe Busroute vollständig räumen und Busankunft erreichen
 2. HENNE-Plakette einsammeln
 3. Ersatzteil bei HENNE Parts abholen
-4. Schlitten reparieren und Paket zum Bauhof liefern
+4. Schlitten reparieren (1,5 s Standzeit) und Paket zum Bauhof liefern; Parts, Bauhof, Sterne und Baum werden im Durchfahren erledigt. Nach der Paketabgabe am Westrand folgt eine kontrollierte Wende in der Ost-West-Straße, damit der Bot nicht am Bauhof stehen bleibt
 5. Schulweg und Feuerwehrzufahrt räumen
 6. Alle drei Sterne einsammeln und zum Weihnachtsbaum fahren
 
